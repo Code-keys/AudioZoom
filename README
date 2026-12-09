@@ -1,0 +1,39 @@
+Audio-only WebRTC VoE demo (modern Android build)
+
+An audio-only subset of ../media_demo, rebuilt from scratch as a Gradle +
+CMake project that compiles the in-repo legacy WebRTC (stable r5300) voice
+engine with NDK r26d. Mic -> APM -> codec -> raw UDP loopback -> NetEQ ->
+speaker. No video (the tree lacks libyuv/libvpx), no third_party checkout
+(icu/jsoncpp/protobuf/opus are compiled out or stubbed).
+
+Build:
+  local.properties: sdk.dir=/home/mi/Android/Sdk (edit if needed)
+  NDK r26d is referenced by ndkPath in app/build.gradle.
+  ./gradlew assembleDebug
+  adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+Run:
+  Grant RECORD_AUDIO, plug in wired/headset earphones (feedback test), press
+  StartCall. Default is 127.0.0.1 UDP loopback on port 11113 — you should
+  hear yourself with ~100-300 ms delay. For a two-device test, enter the
+  peer's IP with matching Tx/Rx ports.
+
+UI: remote IP, Tx/Rx ports, codec spinner (iSAC default), AECM/NS/AGC/VAD
+toggles, speaker route, RTP dump (written to the app-scoped external files
+dir). WEBRTC_TRACE goes to logcat with tag "WEBRTC".
+
+Layout:
+  app/src/main/cpp/CMakeLists.txt  explicit source list for the audio closure
+  app/src/main/cpp/jni/            patched copy of media_demo/jni (icu removed
+                                   from jni_helpers.cc, ViE stripped from
+                                   on_load.cc, stopListen bug fixed)
+  app/src/main/java/org/webrtc/    zerochat: AudioDemoActivity/AudioEngine/
+                                   VoiceEngine/CodecInst/... (JNI names
+                                   unchanged: Java_org_webrtc_zerochat_*),
+                                   voiceengine: the 3 audio-device Java classes
+
+In-tree fixes made along the way (also benefit media_demo):
+  modules/audio_device/android/single_rw_fifo.cc  aarch64 MemoryBarrier
+  modules/audio_device/android/low_latency_event_posix.cc  LP64 fix in
+      ReadFd (sizeof(pointer) vs sizeof(int) broke the event protocol on
+      64-bit, asserting in the OpenSL play thread)

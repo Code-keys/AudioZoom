@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WebRTC Audio ULL Online</string>
+    <string name="loopback_ip">127.0.0.1</string>
+    <string name="default_audio_port">11113</string>
+    <string name="label_remote_ip">Remote IP</string>
+    <string name="label_tx_port">Audio Tx port</string>
+    <string name="label_rx_port">Audio Rx port</string>
+    <string name="label_codec">Audio codec</string>
+    <string name="label_vad">VAD (Voice Active)</string>
+    <string name="label_aecm">AECM (echo cancel)</string>
+    <string name="label_ns">Noise suppression</string>
+    <string name="label_agc">Auto gain control</string>
+    <string name="label_speaker">Speaker</string>
+    <string name="label_rtpdump">RTP dump</string>
+    <string name="start_call">Start call</string>
+    <string name="stop_call">Stop call</string>
+    <string name="title_primary">OnLine-001</string>
+    <string name="title_accent">IP</string>
+    <string name="header_subtitle"> · RT voice online</string>
+    <string name="section_network">Network transport</string>
+    <string name="section_processing">Signal processing</string>
+    <string name="section_io">Output &amp; capture</string>
+    <string name="section_status">Status console</string>
+    <string name="need_record_audio">RECORD_AUDIO permission is required to start a call.</string>
+</resources>

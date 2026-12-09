@@ -1,0 +1,443 @@
+{
+  "bsp-base": {
+    "xcd_audiotest_play_001": {
+      "description": "",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "playback_bus0.sh": {
+          "description": " # bus通路播放测试 /*kill_audio_service_process*/",
+          "supported": true,
+          "inject_delay": 3,
+          "inject_command": "",
+          "prepare_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus1.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus2.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus3.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus4.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus5.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus6.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus7.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus8.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus9.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus10.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus11.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus12.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus13.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        },
+        "playback_bus14.sh": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        }
+      }
+    },
+
+    "xcd_audiotest_cap_001": {
+      "description": "",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases":{
+        "capture_tdm_speaker_mic.sh": {
+          "description": " Speaker mic录音测试",
+          "supported": true,
+          "inject_delay": 2,
+          "inject_command": "",
+          "prepare_command": "eval|clean_capfile|/data/tdm_mic.wav",
+          "post_hoc_command": "",
+          "eval_pattern": "RE|.*Captured (?=\\D*\\d)(?!\\0)\\d+ frames.*",
+          "add_meathod": "eval|check_capfile|/data/tdm_mic.wav"
+        },
+        "capture_tdm_handset_mic.sh": {
+          "description": " Speaker mic录音测试",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "eval|clean_capfile|/data/tdm_mic.wav",
+          "inject_command": "",
+          "post_hoc_command": "",
+          "eval_pattern": "RE|.*Captured (?=\\D*\\d)(?!\\0)\\d+ frames.*",
+          "add_meathod": "eval|check_capfile|/data/tdm_mic.wav"
+        }
+      }
+    }
+  },
+
+  "bsp-abnormal-mixer": {
+    "xcd_audiotest_adsp_restart_001": {
+      "description": "播放中adsp异常chong恢复测试",
+      "time_repeat" : 10,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_playback_event|20": {
+          "description": "播放",
+          "supported": true,
+          "prepare_command": "eval|apk_playback_start",
+          "inject_delay": 2,
+          "inject_command": "eval|kit_playback_process|testapp_diag_senddata",
+          "post_hoc_command": "",
+          "eval_pattern": "",
+          "add_meathod": "eval|is_playback_continue"
+        }
+      }
+    },
+
+    "xcd_audiotest_adsp_restart_002": {
+      "description": "录音过程中，adsp异常重启恢复测试",
+      "time_repeat" : 10,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_recorder_event": {
+          "description": "播放",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command":  "eval|apk_recorder_start",
+          "inject_command": 	"eval|kit_recorder_process|testapp_diag_senddata",
+          "post_hoc_command": "",
+          "eval_pattern": "",
+          "add_meathod":  "eval|is_recorder_continue"
+        }
+      }
+    },
+
+    "xcd_audiotest_adsp_str_001": {
+      "description": "播放中，休眠唤醒恢复测试",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "playback_bus0.sh": {
+          "description": 		"播放",
+          "supported": 		true,
+          "prepare_command": 	"eval|checkCountInc",
+          "inject_delay": 	1,
+          "inject_command": 	"eval|adsp_sleep_wake",
+          "post_hoc_command": "",
+          "eval_pattern": 	"eval|checkAgmRxTxOut",
+          "add_meathod": 		"eval|checkCountInc"
+        }
+      }
+    },
+
+    "xcd_audiotest_adsp_str_002": {
+      "description": "播放中，休眠唤醒恢复测试 input keyevent 26",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "agmcap /data/tdm_mic.wav -r 48000 -b 16 -c 32  -T 5 -p 2048 -n 4 -D 100 -d 101 -dppkv 0 -ikv 1 -i TDM-LPAIF_RXTX-TX-PRIMARY -dkv 0xA3000004": {
+          "description": "播放",
+          "supported": true,
+          "prepare_command": 	"eval|checkCountInc",
+          "inject_delay": 1,
+          "inject_command": 	"eval|adsp_sleep_wake",
+          "post_hoc_command": "",
+          "eval_pattern": 	"eval|checkAgmRxTxOut",
+          "add_meathod": 		"eval|checkCountInc"
+        }
+      }
+    },
+
+    "xcd_audiotest_audio_service_abnormal_001": {
+      "description": "播放中，audio进程异常退出恢复测试",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_playback_event": {
+          "description": "播放",
+          "supported": true,
+          "prepare_command":  "eval|apk_playback_start",
+          "inject_delay": 	2,
+          "inject_command": 	"eval|kit_playback_process|kill_audio_service_process",
+          "post_hoc_command": "",
+          "eval_pattern": 	"eval|checkAgmRxTxOut",
+          "add_meathod": 		""
+        }
+      }
+    },
+
+    "xcd_audiotest_audio_service_abnormal_002": {
+      "description": "录音过程中，audio进程异常退出恢复测试",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_recorder_event": {
+          "description": " # bus通路播放测试",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "eval|apk_recorder_start",
+          "inject_command": "eval|kit_recorder_process|kill_audio_service_process",
+          "post_hoc_command":   "",
+          "eval_pattern": "",
+          "add_meathod": "eval|is_recorder_continue"
+        }
+      }
+    },
+
+    "xcd_audiotest_stresstest_001": {
+      "description": "AGM播放时 debug信号测试",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_playback_event|20": {
+          "description": " # bus通路播放测试",
+          "supported": true,
+          "inject_delay": 2,
+          "prepare_command": "eval|doMultiCommond|Stresstestapp|apk_recorder_start",
+          "inject_command": "",
+          "post_hoc_command":   "",
+          "eval_pattern": "",
+          "add_meathod": "eval|is_recorder_continue"
+        }
+      }
+    },
+    "xcd_audiotest_stresstest_002": {
+      "description": "AGM播放时 debug信号测试",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_recorder_event": {
+          "description": " # bus通路播放测试",
+          "supported": true,
+          "prepare_command": "eval|doMultiCommond|Stresstestapp|apk_recorder_start",
+          "inject_delay": 2,
+          "inject_command": "",
+          "post_hoc_command":   "",
+          "eval_pattern": "",
+          "add_meathod": "eval|is_recorder_continue"
+        }
+      }
+    },
+
+    "xcd_audiotest_audio_agm_debug_001": {
+      "description": "AGM播放时 debug信号测试",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_recorder_event": {
+          "description": " # bus通路播放测试",
+          "supported": false,
+          "inject_delay": 2,
+          "prepare_command": "eval|apk_recorder_start",
+          "inject_command": "eval|kit_recorder_process|kill_audio_service_process",
+          "post_hoc_command":   "",
+          "eval_pattern": "",
+          "add_meathod": "eval|is_recorder_continue"
+        }
+      }
+    }
+  },
+
+  "bsp-monkey-stress": {
+    "MiCarAutoStability_normal_001": {
+      "description": "播放中adsp异常chong恢复测试",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_playback_event": {
+          "description": "播放",
+          "supported": false,
+          "prepare_command": "eval|apk_playback_start",
+          "inject_delay": 2,
+          "inject_command": "eval|kit_playback_process|testapp_diag_senddata",
+          "post_hoc_command": "",
+          "eval_pattern": "",
+          "add_meathod": "eval|is_playback_continue"
+        }
+      }
+    },
+    "MiCarAutoStability_abnormal_001": {
+      "description": "播放中adsp异常chong恢复测试",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_playback_event": {
+          "description": "播放",
+          "supported": false,
+          "prepare_command": "eval|apk_playback_start",
+          "inject_delay": 2,
+          "inject_command": "eval|kit_playback_process|testapp_diag_senddata",
+          "post_hoc_command": "",
+          "eval_pattern": "",
+          "add_meathod": "eval|is_playback_continue"
+        }
+      }
+    },
+    "MiCarAutoStability_abnormal_002": {
+      "description": "播放中adsp异常chong恢复测试",
+      "time_repeat" : 20,
+      "eval_meathod": "catKeyWorlds",
+      "sub-usecases": {
+        "eval|apk_playback_event": {
+          "description": "播放",
+          "supported": false,
+          "prepare_command": "eval|apk_playback_start",
+          "inject_delay": 1,
+          "inject_command": "eval|kit_playback_process|testapp_diag_senddata",
+          "post_hoc_command": "",
+          "eval_pattern": "",
+          "add_meathod": "eval|is_playback_continue"
+        }
+      }
+    }
+  },
+
+  "bsp-memory":{
+    "xcd_audiotest_audio_meminfo_001": {
+      "description": "AGM播放时 debug信号测试",
+      "time_repeat" : 20,
+      "eval_meathod": "ker_worlds",
+      "sub-usecases": {
+        "playback_bus0.sh": {
+          "description": " # bus通路播放测试",
+          "supported": false,
+          "inject_delay": 1,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command":   "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        }
+      }
+    },
+    "xcd_audiotest_audio_meminfo_002": {
+      "description": "AGM播放时 debug信号测试",
+      "time_repeat" : 20,
+      "eval_meathod": "ker_worlds",
+      "sub-usecases": {
+        "capture_tdm_handset_mic.sh": {
+          "description": " # bus通路播放测试",
+          "supported": false,
+          "inject_delay": 1,
+          "prepare_command": "",
+          "inject_command": "",
+          "post_hoc_command":   "",
+          "eval_pattern": "eval|checkAgmRxTxOut",
+          "add_meathod": ""
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+#ifndef MAGE_RUNTIME_CORE_HEXAGON_COMM_HPP__
+#define MAGE_RUNTIME_CORE_HEXAGON_COMM_HPP__
+
+#define MAGE_HVLEN                128
+#define MAGE_HALF_HVLEN           64
+
+#endif // MAGE_RUNTIME_CORE_HEXAGON_COMM_HPP__

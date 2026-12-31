@@ -1,5 +1,11 @@
-/build
-.git
-.ignore
-.idea
+# 构建产物（build/ 覆盖根目录和 app/build；.cxx 是 CMake/NDK 中间目录）
+build/
+.gradle/
+.cxx/
+captures/
+
+# IDE / 本地产物
+.idea/
 local.properties
+__pycache__/
+*.pyc

@@ -1,0 +1,14 @@
+# 搜索工具（ripgrep / fd / ag 等）的忽略列表，语法同 .gitignore
+# git 的忽略规则见 .gitignore，这里只放"搜代码时不想翻到"的东西
+
+# 构建产物（含 native：.cxx 是 CMake/NDK 的中间目录）
+build/
+.gradle/
+.cxx/
+captures/
+
+# IDE / 本地产物
+.idea/
+local.properties
+__pycache__/
+*.pyc

@@ -8,6 +8,7 @@
 - AGP 8.0.2 / Gradle 8.7 / compileSdk 34 / minSdk 34 / buildTools 34.0.0 / JDK 8 兼容
 - 使用 `platform.keystore`（platform 签名）签名
 - Manifest 里带 `android:sharedUserId="android.uid.system"`
+- 带 native 模块：NDK + CMake 3.22.1（`app/src/main/cpp`，编出 `libbtusbheadset.so`，样本级杂音检测用）
 
 ## 构建
 
@@ -134,9 +135,12 @@ python3 tools/btsnoop_a2dp_dump.py btsnoop/btsnoop_hci_xxx.log -o /tmp/a2dp
    分段 RMS  -46.2 / -31.8 / -16.7 dBFS (min/p50/max)
    最响段    第 45 段 @ -16.7 dBFS
    RMS 曲线  ▆▆▆▆▆▆▆▆▆▇▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▇▅▆▅▅▆▆  (52 段 x 1000 ms)
+   杂音检测  CutOFF 1  M1 0  M2 0  P1 3   (共 4 处)
+   杂音明细  22.1830s~22.1837s P1(0.87) | 41.0502s~41.0509s CutOFF(0.62) | …
    ```
 
    峰值贴近 0 dBFS = 削波/爆音；曲线上的突刺是杂音、凹陷是断音。
+   「杂音检测」是样本级严格模式检测（native），每条事件带起点~终点和置信度，见下节。
 
 full 模式只在抓取窗口内开着，所以平时不占存储。抓取落盘时如果发现日志是
 `btsnooz_*`（截断），会直接提示。
@@ -149,6 +153,43 @@ full 模式只在抓取窗口内开着，所以平时不占存储。抓取落盘
 | `BtsnoopCapture.java` | 开 full 模式 + 从 `/data/misc/bluetooth/logs` 拷贝日志 |
 | `A2dpStreamAnalyzer.java` | ACL→L2CAP→RTP 解析、AVDTP 认编码、杂音指标、提取压缩帧 |
 | `AacWavDecoder.java` | ADTS 流经 `MediaCodec` 解成 PCM 写 WAV（在 `core/audio/`） |
+
+## 杂音检测（样本级，native）
+
+上面「解析空包 / 分析音频」里的杂音统计是**样本级**检测：算法是 `AudioQualityDet_strict.py`
+「严格模式」（低误报）的 C++/JNI 移植，语义逐条对齐（POP 5σ 离群、dy 必需、稳态门限、
+离群票数 ≥ 2），四个标签：
+
+| 标签 | 含义 | 判定 |
+| --- | --- | --- |
+| `CutOFF` | 截幅 / 连续相同样本 | 连续相同样本 ≥ 5、幅度 > 峰值/10、入口跳变 > 3e-3 |
+| `M1` / `M2` | 3 连零填充 | 3 连零 + 邻端大样本（只报 M1/M2，不报 M1s/M2s/M0） |
+| `P1` | POP 离群 | 1ms 滑窗 5σ 离群，且 dy 必须离群；稳态段（\|mean(dy)\| > \|mean(y)\|/10）跳过 |
+
+每条事件给 `conf ∈ [0,1]` 置信度：P1 用事件窗内 y/dy/ddy 最大 σ 倍数，
+CutOFF/零填充用跳变 dB 余量（每 +3dB ≈ +1σ），都过 Weibull 校准
+`conf = 1 - exp(-((N-1)/3.9767)^0.53327)`。
+
+Java 侧两个入口：
+
+| 类 | 方法 | 输入 | 返回 |
+| --- | --- | --- | --- |
+| `NativeApi` | `DetectAudioPOP(pcm, off, len, sr, ch, bw)` | 多声道交错 PCM（bw = 2/3/4 字节采样，little-endian） | 列式事件表 `label/start/end/conf`，时刻为秒 |
+| `core/audio/AudioQualityDetector` | `detectChannel(float[], sr)` / `detectChannelPcm16(short[], sr)` | 单声道归一化浮点 / 16bit PCM | 扁平 `[label, startSample, endSample, conf] × N`（样本下标） |
+
+`PcmStats.add()` 每喂一段 PCM 就顺手跑一遍 `DetectAudioPOP`，把事件折算到整段时间轴，
+界面汇总成：
+
+```
+杂音检测  CutOFF 1  M1 0  M2 0  P1 3   (共 4 处)
+杂音明细  22.1830s~22.1837s P1(0.87) | 41.0502s~41.0509s CutOFF(0.62) | …
+```
+
+Python 参考实现可离线批量扫 WAV 目录（也用于和 native 结果对拍，依赖 `numpy` + `soundfile`）：
+
+```bash
+python3 app/src/main/cpp/AudioQualityDet_strict.py <WAV目录> [-o 报告.csv] [--workers N]
+```
 
 ## 关键实现
 
@@ -166,10 +207,11 @@ core/
 │   ├── Btsnoop.java             btsnoop 记录读取
 │   ├── BtsnoopCapture.java      full 模式开关 + 日志快照（含抓取窗口）
 │   └── A2dpStreamAnalyzer.java  ACL→L2CAP→RTP→压缩帧 + 杂音指标
-├── audio/       音频：采集、解码、输出、WAV
+├── audio/       音频：采集、解码、输出、WAV、杂音统计
 │   ├── AudioRoute.java          输出设备枚举、媒体音量纠正
 │   ├── AacWavDecoder.java       ADTS AAC 经 MediaCodec 解成 PCM
-│   ├── PcmStats.java            PCM 电平：RMS / 峰值 dBFS + 分段 RMS 曲线
+│   ├── AudioQualityDetector.java 样本级杂音检测的 JNI 桥接（单声道 float / PCM16）
+│   ├── PcmStats.java            PCM 电平（RMS / 峰值 / 分段曲线）+ 杂音事件累计
 │   └── WavFile.java             16bit PCM 的 RIFF/WAVE 写入器
 └── util/
     └── SysProp.java             SystemProperties 反射读写 + setprop / su 兜底
@@ -185,6 +227,18 @@ core/
 | `HeadsetService.java` | 前台服务（connectedDevice 类型）保持广播 |
 | `BootReceiver.java` | 开机自启 |
 | `ui/DiscView.java` | 唱片动效 |
+| `NativeApi.java` | JNI 接口：`DetectAudioPOP` 多声道 PCM 杂音检测 |
+| `app/src/main/cpp/btusbheadset.cpp` | 杂音检测算法 C++ 实现（`AudioQualityDet_strict.py` 的移植），编成 `libbtusbheadset.so` |
+| `app/src/main/cpp/AudioQualityDet_strict.py` | Python 参考实现 / 离线批量扫描工具 |
+
+## 测试
+
+```bash
+./gradlew :app:test        # JVM 单元测试，不需要设备
+```
+
+`app/src/test/` 覆盖 `PcmStats`（电平 + 杂音事件累计）、`WavFile`、`Cod`、
+`A2dpStreamAnalyzer`（L2CAP/RTP 解析）的逻辑。
 
 ## 说明
 

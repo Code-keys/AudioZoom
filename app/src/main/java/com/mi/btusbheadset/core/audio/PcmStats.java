@@ -102,11 +102,22 @@ public final class PcmStats {
         }
         int n = Math.min(label.size(), Math.min(start.size(), Math.min(end.size(), conf.size())));
         for (int i = 0; i < n; i++) {
-            mPopLabel.add(label.get(i).intValue());
-            mPopStart.add((float) (start.get(i) + baseSec));
-            mPopEnd.add((float) (end.get(i) + baseSec));
-            mPopConf.add(conf.get(i));
+            addPopEvent(label.get(i).intValue(),
+                    (float) (start.get(i) + baseSec), (float) (end.get(i) + baseSec), conf.get(i));
         }
+    }
+
+    /** 直接登记一次杂音事件，时刻为整段音频时间轴（秒）。测试注入用。 */
+    public void addPopEvent(int label, float startSec, float endSec, float conf) {
+        mPopLabel.add(label);
+        mPopStart.add(startSec);
+        mPopEnd.add(endSec);
+        mPopConf.add(conf);
+    }
+
+    /** 杂音标签名，下标即 {@code DetectAudioPOP} 返回的 label 值。 */
+    public static String popName(int label) {
+        return (label >= 0 && label < POP_NAMES.length) ? POP_NAMES[label] : "?" + label;
     }
 
     /** 杂音事件总数（跨所有 {@link #add} 累计）。 */
@@ -149,7 +160,7 @@ public final class PcmStats {
             int label = mPopLabel.get(i);
             sb.append(String.format(Locale.US, "%.4fs~%.4fs %s(%.2f)",
                     mPopStart.get(i), mPopEnd.get(i),
-                    (label >= 0 && label < POP_NAMES.length) ? POP_NAMES[label] : "?" + label,
+                    popName(label),
                     mPopConf.get(i)));
         }
         if (mPopLabel.size() > max) {

@@ -58,6 +58,22 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- 对外广播：每个 action 对应界面一个按钮的点击操作，供自动化/外部工具驱动。
+             SNOOP_ANALYZE 的结果（四类杂音 info，无杂音 200）经 setResultData 回传并打 logcat。 -->
+        <receiver
+            android:name=".ActionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.mi.btusbheadset.action.ADVERTISE" />
+                <action android:name="com.mi.btusbheadset.action.ENABLE_SINK_ROLE" />
+                <action android:name="com.mi.btusbheadset.action.STOP_DISCOVERABLE" />
+                <action android:name="com.mi.btusbheadset.action.REFRESH" />
+                <action android:name="com.mi.btusbheadset.action.CLEAR_LOG" />
+                <action android:name="com.mi.btusbheadset.action.SNOOP_CAPTURE" />
+                <action android:name="com.mi.btusbheadset.action.SNOOP_ANALYZE" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

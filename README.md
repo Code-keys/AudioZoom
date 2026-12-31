@@ -153,6 +153,96 @@ full 模式只在抓取窗口内开着，所以平时不占存储。抓取落盘
 | `BtsnoopCapture.java` | 开 full 模式 + 从 `/data/misc/bluetooth/logs` 拷贝日志 |
 | `A2dpStreamAnalyzer.java` | ACL→L2CAP→RTP 解析、AVDTP 认编码、杂音指标、提取压缩帧 |
 | `AacWavDecoder.java` | ADTS 流经 `MediaCodec` 解成 PCM 写 WAV（在 `core/audio/`） |
+| `SnoopActions.java` | 抓取/解析管线 + 状态持久化，界面按钮与对外广播共享 |
+
+## MCP-API（对外广播接口）
+
+`ActionReceiver`（`exported=true`）把界面上所有按钮开放成广播 action，供 MCP 工具 / 自动化脚本 /
+外部测试框架驱动本 App。抓取状态持久化在 `shared_prefs/snoop_actions.xml`，
+每次广播落在新进程（进程被杀）也不丢，与界面按钮完全互通（同一套 `core/snoop/SnoopActions` 管线）。
+
+**组件**：`com.mi.btusbheadset/.ActionReceiver`
+**结果回传**：`setResultData`（adb 直接可见；有序广播发送方可 `getResultData()`）+ logcat tag `BtUsbHeadsetAction`
+
+### Action 列表
+
+| Action 常量（= Intent action） | 对应按钮 | 输出 |
+| --- | --- | --- |
+| `com.mi.btusbheadset.action.ADVERTISE` | 开启耳机广播 | `200` |
+| `com.mi.btusbheadset.action.ENABLE_SINK_ROLE` | 启用 A2DP Sink 角色（重启蓝牙） | `200` |
+| `com.mi.btusbheadset.action.STOP_DISCOVERABLE` | 停止可发现 | `200` |
+| `com.mi.btusbheadset.action.REFRESH` | 刷新状态 | `200` |
+| `com.mi.btusbheadset.action.CLEAR_LOG` | 清空 | `200` |
+| `com.mi.btusbheadset.action.SNOOP_CAPTURE` | 抓取 BT 空包（开关式） | `200` |
+| `com.mi.btusbheadset.action.SNOOP_ANALYZE` | 解析空包 / 分析音频 | 四类杂音 info；**无杂音输出 `200`** |
+
+**Extra**（仅 `SNOOP_CAPTURE`）：布尔 `com.mi.btusbheadset.action.ENABLED`
+— `true` 只开启、`false` 只关闭（幂等，已是目标状态直接返回 `200`）；不带则与按钮一致开关式翻转。
+
+### 输出契约
+
+| 输出 | 含义 |
+| --- | --- |
+| `200` | `SNOOP_ANALYZE`：**无杂音**；其它 action：执行成功 |
+| `CutOFF:0 M1:1 M2:2 P1:4 \| 1.7338s~1.7349s P1(0.77) \| …` | 有杂音：四类计数 + 每处事件 `起点~终点 标签(置信度)` |
+| `ERROR: 先抓取 BT 空包` | 还没抓过包 |
+| `ERROR: 没有解析出媒体流` | 抓取窗口里没有音频数据（≠ 无杂音，**不算通过**） |
+
+### 调用方式
+
+adb（`data="..."` 就是结果字符串）：
+
+```bash
+adb shell am broadcast -n com.mi.btusbheadset/.ActionReceiver \
+    -a com.mi.btusbheadset.action.SNOOP_ANALYZE
+# Broadcast completed: result=0, data="CutOFF:0 M1:1 M2:2 P1:4 | 1.7338s~1.7349s P1(0.77) | …"
+# 无杂音：data="200"
+```
+
+logcat（适合结果超长）：
+
+```bash
+adb logcat -c && adb shell am broadcast -n com.mi.btusbheadset/.ActionReceiver \
+    -a com.mi.btusbheadset.action.SNOOP_ANALYZE >/dev/null
+adb logcat -d -s BtUsbHeadsetAction | tail -1
+```
+
+程序内（测试 APK / MCP 工具侧）用有序广播取返回值：
+
+```java
+context.sendOrderedBroadcast(intent, null, receiver, null, 0, null, null);
+// receiver.onReceive 里 getResultData() 即结果字符串
+```
+
+### 完整自动化流程（抓 → 复现 → 关 → 解析）
+
+每步之间杀进程也不影响（状态持久化）：
+
+```bash
+adb shell am broadcast -n com.mi.btusbheadset/.ActionReceiver \
+    -a com.mi.btusbheadset.action.SNOOP_CAPTURE --ez com.mi.btusbheadset.action.ENABLED true
+# … 在对端复现杂音 …
+adb shell am broadcast -n com.mi.btusbheadset/.ActionReceiver \
+    -a com.mi.btusbheadset.action.SNOOP_CAPTURE --ez com.mi.btusbheadset.action.ENABLED false
+adb shell am broadcast -n com.mi.btusbheadset/.ActionReceiver \
+    -a com.mi.btusbheadset.action.SNOOP_ANALYZE
+```
+
+判定通过：
+
+```bash
+out=$(adb shell am broadcast -n com.mi.btusbheadset/.ActionReceiver \
+    -a com.mi.btusbheadset.action.SNOOP_ANALYZE | grep -o 'data=".*"' | sed 's/^data="//;s/"$//')
+[ "$out" = "200" ] && echo "PASS: 无杂音" || echo "FAIL: $out"
+```
+
+首次安装需授权（否则蓝牙相关 action 不生效）：
+
+```bash
+adb shell pm grant com.mi.btusbheadset android.permission.BLUETOOTH_CONNECT
+adb shell pm grant com.mi.btusbheadset android.permission.BLUETOOTH_SCAN
+adb shell pm grant com.mi.btusbheadset android.permission.POST_NOTIFICATIONS
+```
 
 ## 杂音检测（样本级，native）
 

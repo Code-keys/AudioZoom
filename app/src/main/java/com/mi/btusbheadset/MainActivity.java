@@ -13,10 +13,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.mi.btusbheadset.core.snoop.A2dpStreamAnalyzer;
-import com.mi.btusbheadset.core.audio.AacWavDecoder;
-import com.mi.btusbheadset.core.audio.PcmStats;
 import com.mi.btusbheadset.core.snoop.BtsnoopCapture;
+import com.mi.btusbheadset.core.snoop.SnoopActions;
 import com.mi.btusbheadset.core.bluetooth.HeadsetController;
 import com.mi.btusbheadset.ui.DiscView;
 
@@ -71,13 +69,6 @@ public class MainActivity extends Activity
     private TextView mSnoopLevel;
     private TextView mSnoopResult;
     private TextView mSnoopOutput;
-    private File mSnoopFile;
-    private volatile boolean mSnoopBusy;
-    private String mSnoopDurationText = "—";
-    private String mSnoopSizeText = "—";
-    private String mSnoopLevelText = "—";
-    private boolean mSnoopCapturing;
-    private long mSnoopStartOffset;
     private Button mSnoopCaptureButton;
 
     @Override
@@ -202,17 +193,12 @@ public class MainActivity extends Activity
     }
 
     private static String formatBytes(long bytes) {
-        if (bytes < 1024) {
-            return bytes + " B";
-        }
-        if (bytes < 1024 * 1024) {
-            return String.format(Locale.US, "%.0f KB", bytes / 1024f);
-        }
-        return String.format(Locale.US, "%.1f MB", bytes / (1024f * 1024f));
+        return SnoopActions.formatBytes(bytes);
     }
 
     // ------------------------------------------------------------------
     // BT 空包：抓取 -> 解析 / 分析音频
+    // （管线在 SnoopActions，与对外广播 ActionReceiver 共享，状态互通）
     // ------------------------------------------------------------------
 
     /**
@@ -221,89 +207,49 @@ public class MainActivity extends Activity
      * 关闭 = 把起点之后的包落成快照，按钮翻回「抓取 BT 空包」。
      */
     private void toggleSnoopCapture() {
-        if (mSnoopBusy) {
+        if (!SnoopActions.beginWork()) {
             return;
         }
-        if (mSnoopCapturing) {
+        if (SnoopActions.isCapturing(this)) {
             stopSnoopCapture();
         } else {
-            startSnoopCapture();
+            SnoopActions.CaptureResult r = SnoopActions.startCapture(this);
+            SnoopActions.endWork();
+
+            mSnoopCaptureButton.setText(R.string.snoop_button_capture_stop);
+            mSnoopCaptureButton.setBackgroundResource(R.drawable.bg_btn_primary);
+            mSnoopCaptureButton.setTextColor(getColor(R.color.white));
+            setSnoopState(R.string.snoop_capturing, R.color.brand_red);
+            mSnoopPackets.setText("—");
+            mSnoopLost.setText("—");
+            mSnoopJitter.setText("—");
+            mSnoopDuration.setText("—");
+            mSnoopSize.setText("—");
+            mSnoopLevel.setText("—");
+            mSnoopOutput.setText("");
+            setSnoopResult(r.text);
         }
-    }
-
-    private void startSnoopCapture() {
-        // 清空 BUFF：旧快照、旧分析产物、旧结果都不要
-        BtsnoopCapture.clearSnapshots(
-                new File(getFilesDir(), "btsnoop"),
-                new File(getFilesDir(), "a2dp"));
-        mSnoopFile = null;
-        mSnoopStartOffset = BtsnoopCapture.currentLogLength();
-        mSnoopCapturing = true;
-        // 抓取 = 开 full 抓包（完整空包日志），关闭时再关掉省存储
-        BtsnoopCapture.enableFullMode();
-
-        mSnoopCaptureButton.setText(R.string.snoop_button_capture_stop);
-        mSnoopCaptureButton.setBackgroundResource(R.drawable.bg_btn_primary);
-        mSnoopCaptureButton.setTextColor(getColor(R.color.white));
-        setSnoopState(R.string.snoop_capturing, R.color.brand_red);
-        mSnoopPackets.setText("—");
-        mSnoopLost.setText("—");
-        mSnoopJitter.setText("—");
-        mSnoopDurationText = "—";
-        mSnoopSizeText = "—";
-        mSnoopLevelText = "—";
-        mSnoopDuration.setText("—");
-        mSnoopSize.setText("—");
-        mSnoopLevel.setText("—");
-        mSnoopOutput.setText("");
-        String mode = BtsnoopCapture.isFullMode() ? "full 完整" : "截断 disabled";
-        setSnoopResult(mSnoopStartOffset < 0
-                ? "⚠ 读不到 " + BtsnoopCapture.LOG_DIR + "，抓取窗口起点未知\n"
-                  + "复现完杂音后点「关闭 空包抓取」"
-                : "已清空缓冲区，起点 offset = " + mSnoopStartOffset + "\n"
-                  + "抓包模式 = " + mode + "（抓空包不用重启蓝牙）\n"
-                  + "现在复现杂音，完成后点「关闭 空包抓取」");
     }
 
     private void stopSnoopCapture() {
-        mSnoopBusy = true;
-        final long startOffset = mSnoopStartOffset;
         setSnoopState(R.string.snoop_capturing, R.color.brand_red);
         setSnoopResult("正在落盘 " + BtsnoopCapture.LOG_DIR + " …");
         new Thread(new Runnable() {
             @Override
             public void run() {
-                // 关闭 = 关 full 抓包，回到截断日志省存储
-                BtsnoopCapture.disableFullMode();
-                String msg;
-                try {
-                    File dir = new File(getFilesDir(), "btsnoop");
-                    final BtsnoopCapture.Snapshot snap = BtsnoopCapture.capture(dir, startOffset);
-                    mSnoopFile = snap.file;
-                    msg = snap.summary() + "抓包模式 = "
-                            + BtsnoopCapture.currentMode() + "（已关闭 full，省存储）\n";
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            mSnoopOutput.setText(snap.file == null ? "" : snap.file.getAbsolutePath());
-                        }
-                    });
-                } catch (Throwable t) {
-                    msg = "抓取失败: " + t;
-                }
-                final String out = msg;
+                final SnoopActions.CaptureResult r = SnoopActions.stopCapture(MainActivity.this);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        mSnoopBusy = false;
-                        mSnoopCapturing = false;
+                        SnoopActions.endWork();
                         mSnoopCaptureButton.setText(R.string.snoop_button_capture);
                         mSnoopCaptureButton.setBackgroundResource(R.drawable.bg_btn_secondary);
                         mSnoopCaptureButton.setTextColor(getColor(R.color.brand_red));
-                        boolean ok = mSnoopFile != null;
+                        boolean ok = r.file != null;
                         setSnoopState(ok ? R.string.snoop_captured : R.string.snoop_error,
                                 ok ? R.color.success : R.color.warning);
-                        setSnoopResult(out);
+                        setSnoopResult(r.text);
+                        mSnoopOutput.setText(r.file == null ? "" : r.file.getAbsolutePath());
                     }
                 });
             }
@@ -312,91 +258,40 @@ public class MainActivity extends Activity
 
     /** 解析空包：出杂音指标 + 对端原始音频帧，并解码成 WAV。 */
     private void analyzeSnoop() {
-        if (mSnoopBusy) {
+        if (!SnoopActions.beginWork()) {
             return;
         }
-        final File src = mSnoopFile;
+        final File src = SnoopActions.currentFile(this);
         if (src == null || !src.exists()) {
+            SnoopActions.endWork();
             setSnoopResult("先点「抓取 BT 空包」");
             return;
         }
-        mSnoopBusy = true;
         setSnoopState(R.string.snoop_parsing, R.color.brand_red);
         setSnoopResult("正在解析 " + src.getName() + " …");
         new Thread(new Runnable() {
             @Override
             public void run() {
-                StringBuilder sb = new StringBuilder();
-                String out = null;
-                boolean parsedOk = false;
-                final A2dpStreamAnalyzer.Result[] holder = new A2dpStreamAnalyzer.Result[1];
-                try {
-                    // 只分析抓取窗口内的包（开启抓取时记下的起点）
-                    A2dpStreamAnalyzer.Result r =
-                            A2dpStreamAnalyzer.analyze(src, mSnoopStartOffset);
-                    holder[0] = r;
-                    parsedOk = r.packets > 0;
-                    sb.append(r.summary());
-
-                    if (r.rawFrames.length > 0 && r.adts.length > 0) {
-                        File dir = new File(getFilesDir(), "a2dp");
-                        if (!dir.exists()) {
-                            dir.mkdirs();
-                        }
-                        File raw = new File(dir, "a2dp_raw." + r.codec);
-                        File wav = new File(dir, "a2dp_raw.wav");
-                        writeFile(raw, r.rawFrames);
-                        PcmStats stats = AacWavDecoder.decode(r.adts, wav, null);
-                        long samples = stats.frames();
-                        sb.append("已保存   ").append(raw.getName()).append("  ")
-                                .append(formatBytes(raw.length())).append('\n');
-                        if (samples > 0) {
-                            float seconds = samples / 48000f;
-                            sb.append("解码     ").append(wav.getName()).append("  ")
-                                    .append(samples).append(" 采样 ≈ ")
-                                    .append(String.format(Locale.US, "%.1f", seconds))
-                                    .append(" s\n");
-                            sb.append(stats.summary());
-                            sb.append(stats.popSummary());
-                            mSnoopDurationText = String.format(Locale.US, "%.1f s", seconds);
-                            mSnoopSizeText = formatBytes(raw.length());
-                            mSnoopLevelText = String.format(Locale.US, "%.1f dB",
-                                    stats.rmsDbfs());
-                            out = wav.getAbsolutePath();
-                        } else {
-                            sb.append("解码失败\n");
-                        }
-                    } else if (r.packets == 0) {
-                        sb.append("\n没有解析出媒体流——日志里可能没有播放期间的空包\n");
-                    } else {
-                        sb.append("\n已解析出 ").append(r.packets)
-                                .append(" 个 RTP 包，但没能提取压缩帧（编码 ")
-                                .append(r.codec).append("）\n");
-                    }
-                } catch (Throwable t) {
-                    sb.append("解析失败: ").append(t).append('\n');
-                }
-                final String text = sb.toString();
-                final String path = out;
-                final boolean ok = parsedOk;
+                final SnoopActions.AnalyzeResult r = SnoopActions.analyze(MainActivity.this);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        mSnoopBusy = false;
+                        SnoopActions.endWork();
+                        boolean ok = r.stream != null && r.stream.packets > 0;
                         setSnoopState(ok ? R.string.snoop_done : R.string.snoop_error,
                                 ok ? R.color.success : R.color.warning);
-                        setSnoopResult(text);
-                        if (path != null) {
-                            mSnoopOutput.setText(path);
+                        setSnoopResult(r.text);
+                        if (r.stream != null) {
+                            mSnoopPackets.setText(String.valueOf(r.stream.packets));
+                            mSnoopLost.setText(String.valueOf(r.stream.lost));
+                            mSnoopJitter.setText(r.stream.gapP50Us + " us");
                         }
-                        A2dpStreamAnalyzer.Result r = holder[0];
-                        if (r != null) {
-                            mSnoopPackets.setText(String.valueOf(r.packets));
-                            mSnoopLost.setText(String.valueOf(r.lost));
-                            mSnoopJitter.setText(r.gapP50Us + " us");
-                            mSnoopDuration.setText(mSnoopDurationText);
-                            mSnoopSize.setText(mSnoopSizeText);
-                            mSnoopLevel.setText(mSnoopLevelText);
+                        if (r.seconds > 0) {
+                            mSnoopOutput.setText(r.wav.getAbsolutePath());
+                            mSnoopDuration.setText(String.format(Locale.US, "%.1f s", r.seconds));
+                            mSnoopSize.setText(formatBytes(r.raw.length()));
+                            mSnoopLevel.setText(String.format(Locale.US, "%.1f dB",
+                                    r.stats.rmsDbfs()));
                         }
                     }
                 });
@@ -418,15 +313,6 @@ public class MainActivity extends Activity
         mSnoopState.setTextColor(getColor(color));
         mSnoopState.setBackgroundResource(
                 label == R.string.snoop_idle ? R.drawable.bg_btn_ghost : R.drawable.bg_pill_soft);
-    }
-
-    private static void writeFile(File f, byte[] data) throws java.io.IOException {
-        java.io.FileOutputStream out = new java.io.FileOutputStream(f);
-        try {
-            out.write(data);
-        } finally {
-            out.close();
-        }
     }
 
     // ------------------------------------------------------------------
@@ -513,6 +399,14 @@ public class MainActivity extends Activity
                 mLogScroll.fullScroll(View.FOCUS_DOWN);
             }
         });
+
+        // 抓取按钮与 SnoopActions 状态对齐（对外广播也能开关抓取）
+        boolean capturing = SnoopActions.isCapturing(this);
+        mSnoopCaptureButton.setText(capturing
+                ? R.string.snoop_button_capture_stop : R.string.snoop_button_capture);
+        mSnoopCaptureButton.setBackgroundResource(capturing
+                ? R.drawable.bg_btn_primary : R.drawable.bg_btn_secondary);
+        mSnoopCaptureButton.setTextColor(getColor(capturing ? R.color.white : R.color.brand_red));
     }
 
     private String heroStateText(HeadsetController.Snapshot s, boolean btOn, boolean ready) {

@@ -1,6 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">掌上音频</string>
-    <string name="title_home">播音系统</string>
-    <string name="title_dashboard">麦克系统</string>
-    <string name="title_notifications">语音系统</string>
+    <string name="app_name">BT耳机模拟器</string>
+    <string name="app_title">BT耳机模拟器</string>
+    <string name="app_subtitle">A2DP Sink · 仅播放</string>
+    <string name="shared_user_label">BT Headset</string>
+
+    <string name="channel_name">耳机广播</string>
+    <string name="channel_description">保持蓝牙耳机(A2DP Sink)广播</string>
+    <string name="notification_text">正在以蓝牙耳机模式广播</string>
+
+    <string name="state_idle">未就绪</string>
+    <string name="state_ready">已就绪</string>
+    <string name="state_connected">已连接</string>
+    <string name="state_playing">播放中</string>
+    <string name="state_not_playing">未播放</string>
+
+    <string name="hero_peer_label">当前对端</string>
+    <string name="hero_device_idle">等待连接</string>
+    <string name="hero_state_idle">点「开启耳机广播」让对端发现本机</string>
+
+    <string name="metric_connected">已连接</string>
+    <string name="metric_playing">播放</string>
+    <string name="metric_volume">音量</string>
+
+    <string name="section_actions">快捷操作</string>
+    <string name="section_status">运行状态</string>
+    <string name="section_log">运行日志</string>
+
+
+    <!-- BT 空包分析 -->
+    <string name="section_snoop">BT 空包分析</string>
+    <string name="snoop_idle">未抓取</string>
+    <string name="snoop_capturing">抓取中</string>
+    <string name="snoop_captured">已抓取</string>
+    <string name="snoop_parsing">解析中</string>
+    <string name="snoop_done">分析完成</string>
+    <string name="snoop_error">出错</string>
+    <string name="snoop_hint">抓取蓝牙空包(HCI snoop)，解析出对端原始音频帧并做指标</string>
+    <string name="snoop_button_capture">抓取 BT 空包</string>
+    <string name="snoop_button_capture_stop">关闭 空包抓取</string>
+    <string name="snoop_button_analyze">解析空包 / 分析音频</string>
+    <string name="snoop_result_empty">尚未分析</string>
+    <string name="snoop_metric_packets">包数</string>
+    <string name="snoop_metric_lost">丢包</string>
+    <string name="snoop_metric_jitter">抖动</string>
+    <string name="snoop_metric_duration">时长</string>
+    <string name="snoop_metric_size">大小</string>
+    <string name="snoop_metric_level">电平</string>
+
+    <string name="button_advertise">开启耳机广播</string>
+    <string name="button_enable_role">启用 A2DP Sink 角色</string>
+    <string name="button_stop_discoverable">停止可发现</string>
+    <string name="button_refresh">刷新状态</string>
+    <string name="button_clear_log">清空</string>
+
+    <string name="label_placeholder">—</string>
+    <string name="info_bt">蓝牙</string>
+    <string name="info_name">本机名称</string>
+    <string name="info_address">本机地址</string>
+    <string name="info_discoverable">可发现</string>
+    <string name="info_sink">Sink 服务</string>
+    <string name="info_connected">已连接设备</string>
+    <string name="info_bonded">已配对</string>
+    <string name="info_output">音频输出</string>
+    <string name="info_volume">媒体音量</string>
+    <string name="info_codec">编码</string>
+    <string name="codec_hint">由对端决定（AAC / SBC）</string>
+    <string name="info_privilege">运行身份</string>
+
+    <string name="hint_steps">使用步骤\n1. 先点「启用 A2DP Sink 角色」写入 bluetooth.profile.a2dp.sink.enabled 并重启蓝牙\n2. 点「开启耳机广播」，让对端在蓝牙列表里发现本机\n3. 对端（iPhone / Android 手机）配对后播放，音频即从本机输出\n4. 编码由对端决定：对端开发者选项「蓝牙音频编解码器」可选 AAC / SBC（取决于本机 sink 广告的能力）\n5. 本应用只负责广播、状态监测与音量兜底，不接管解码\n6. 「BT 空包分析」抓 HCI 空包，解出对端原始音频帧做杂音检测（丢包 / 抖动 / RMS dB）</string>
 </resources>

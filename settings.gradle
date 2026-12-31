@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven { url 'https://jitpack.io' }
     }
 }
-rootProject.name = "kws_system"
+rootProject.name = "BT-USB-Headset"
 include ':app'

@@ -1,10 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <!-- 小红书风格主色 + 网易云式卡片底 -->
+    <color name="brand_red">#FF2442</color>
+    <color name="brand_red_deep">#E01834</color>
+    <color name="brand_red_soft">#FF6B85</color>
+    <color name="brand_tint">#FFF0F2</color>
+
+    <color name="page_bg">#F5F5F7</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="card_stroke">#EFEFF3</color>
+
+    <color name="text_primary">#1B1B1F</color>
+    <color name="text_secondary">#8B8B92</color>
+    <color name="text_tertiary">#B4B4BB</color>
+
+    <!-- BT 空包分析：浅红卡片，和主色同族；比 brand_tint 略深，免得状态胶囊糊在卡上 -->
+    <color name="snoop_card_bg">#FFEBEF</color>
+    <color name="snoop_card_stroke">#FFD3DC</color>
+    <color name="snoop_accent">@color/brand_red_deep</color>
+    <color name="snoop_log_bg">#EDEDF2</color>
+    <color name="snoop_log_text">#4E4E57</color>
+
+    <color name="divider">#F2F2F5</color>
+    <color name="success">#12B76A</color>
+    <color name="warning">#F79009</color>
+
+    <color name="log_bg">#17171A</color>
+    <color name="log_text">#C8C8D0</color>
+
+    <color name="white">#FFFFFF</color>
+    <color name="white_70">#B3FFFFFF</color>
+    <color name="white_50">#80FFFFFF</color>
+    <color name="white_20">#33FFFFFF</color>
 </resources>

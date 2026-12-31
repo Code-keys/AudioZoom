@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    systemuid 变体专用：加上 android.uid.system 共享用户。
+    必须与设备 platform 签名一致才能安装（INSTALL_FAILED_SHARED_USER_INCOMPATIBLE otherwise）。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sharedUserId="android.uid.system"
+    android:sharedUserLabel="@string/shared_user_label" />

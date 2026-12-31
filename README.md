@@ -1,216 +1,192 @@
-# 掌上音频 (kws_system)
+# BT-USB-Headset
 
-> Android 音频算法验证 / 调音工作台（Xiaomi 内部实验工程）。
-> 一个 App 内集成 **音频播放 + 音效链**、**麦克风采集 + 多算法实时推理**、**语音前处理 (3A) 调音** 三大子系统，
-> 底层通过 JNI 直接调用 C/C++ 算法内核（WebRTC AFE、sherpa-onnx 语音 AI、ONNX/TFLite/NCNN/MNN/MAGE 推理引擎、DSP 算法）。
+手机端「蓝牙耳机接收器」：把手机伪装成一副蓝牙耳机（A2DP Sink 角色），iPhone 作为音源连上来，
+把音频流发到手机，由系统蓝牙协议栈解码后从手机的媒体输出（扬声器 / USB 耳机 / USB 蓝牙适配器等）播放。
+只做播放，不做麦克风（不启用 HFP/HSP）。
 
-- 包名：`com.mi.kws_system`
-- App 名称：**掌上音频**（底部三个 Tab：播音系统 / 麦克系统 / 语音系统）
-- 平台：Android（minSdk/targetSdk = 34，仅 `arm64-v8a`），需 **platform 平台签名**（自带 `platform.keystore`）
-- 构建：Gradle + CMake（NDK 26.1，CMake 3.22.1），Java 8
+本项目沿用 `audio-sharpa-onnx-app` 的 Gradle 配置：
+- AGP 8.0.2 / Gradle 8.7 / compileSdk 34 / minSdk 34 / buildTools 34.0.0 / JDK 8 兼容
+- 使用 `platform.keystore`（platform 签名）签名
+- Manifest 里带 `android:sharedUserId="android.uid.system"`
 
----
+## 构建
 
-## 1. 功能概览
-
-| Tab | 类 | 功能 |
-|------|-----|------|
-| **播音系统** (Home) | `ui/home/HomeFragment` + `AudioTracker` | 列表选择音频文件播放；实时切换 **音效链**（沉浸声 / 低音点增强 / 空间音频 / CUSTOM 自定义 AOSP Effect）；SeekBar 调节音效强度；波形图显示 |
-| **麦克系统** (Dashboard) | `ui/dashboard/DashboardFragment` + `AudioRecorder` | 麦克风采集，实时跑 **降噪 / VAD / 声纹 / 唤醒词(KWS) / 语音识别(STT)** 五路算法；结果实时上屏；KWS 命中播放唤醒应答音；声纹注册/辨认；波形图显示 |
-| **语音系统** (Notifications) | `ui/notifications/NotificationsFragment` | **3A 前处理调音台**：AEC 回声消除 / ANC 降噪 / AGC 自动增益 / VAD，各算法支持多实现切换（WebRTC / 自研 / Beam / DeepFilterNet / DOA）；单双麦、VoIP、RAW 多采集通路；音频质量检测 |
-
-### 算法能力一览
-
-| 能力 | Java 封装 | C++ 内核 | 引擎 / 模型 |
-|------|-----------|----------|-------------|
-| **唤醒词 KWS** | `algoes/kws_system.java` | `sherpa_demos/kws_system.c` | sherpa-onnx（zipformer transducer，自定义唤醒词「法国」等）|
-| **语音识别 STT** | `algoes/stt_system.java` | `sherpa_demos/asr_wenet_ctc.c` | sherpa-onnx（wenet CTC，int8）|
-| **语音合成 TTS** | `algoes/tts_system.java` | `sherpa_demos/kokoro-tts-zh-en.c` | sherpa-onnx（kokoro 多语言）|
-| **声纹识别 VPR** | `algoes/vpnr_system.java` | `sherpa_demos/vprint-speaker_identification.c` | sherpa-onnx（3dspeaker campplus，注册/辨认/1:N）|
-| **语音降噪** | `algoes/denoise_system.java` | `sherpa_demos/speech_enhance-gtcrn.c`、`speechenhance/deepfilternet.cpp`、`seaAudio_mage/RecordCnn.cpp` | GTCRN / DeepFilterNet3 / MAGE(MNN/MACE/QNN/SNPE 多后端) |
-| **VAD** | `algoes/vad_system.java` | `sherpa_demos/vad-ten.cpp`、`AFE-DSP/vad/webrtc_vad.c` | TEN-VAD(onnx) + WebRTC VAD |
-| **人脸检测** | `algoes/face_det_system.java` | `face_detect_tflite/face-detect.c`、`yolov8_ncnn/` | TFLite(YOLOv5s) / NCNN(YOLOv8) |
-| **音效链** | `algoes/audio_effects.java` + `HiddenAudioEffect.java` | `sharpa_jni_hw.cpp`（HRIR 卷积、UUID 音效）| HRIR 空间音频、AOSP AudioEffect 反射注入 |
-| **音效检测** | `algoes/audio_effects.initEffectDet` | `effect_det_onnx/` | ONNX Runtime |
-| **3A 前处理** | `algoes/tunning_system.java` | `AFE-DSP/`（aec/anc/agc/beam/doa）| WebRTC AEC/NS/AGC + 自研 IIR/DRC/Beam/DOA/DeepFilterNet |
-| **音频工具** | `Utils.mfc / stft / getAudioWaveHdr` | `sharpa_jni_hw.cpp`、`codec_audio.cpp`、`AI-AV-SDK/FFT/` | MFCC、STFT、WAV 头解析 |
-
----
-
-## 2. 系统架构
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  Java UI 层  (androidx navigation + MPAndroidChart)                  │
-│   MainActivity ── BottomNav ── HomeFragment / DashboardFragment /    │
-│                                NotificationsFragment                 │
-│   AudioTracker(播放)   AudioRecorder(采集)   Utils(环境/工具)         │
-└───────────────────────────────┬─────────────────────────────────────┘
-                                 │  调用
-┌───────────────────────────────▼─────────────────────────────────────┐
-│  Java 算法封装层  com.mi.kws_system.algoes.*                          │
-│   kws_system / stt_system / tts_system / vpnr_system / vad_system    │
-│   denoise_system / face_det_system / audio_effects / HiddenAudioEffect│
-│   tunning_system                                                    │
-│   —— 每个类持 native 方法 + 工作线程 + BlockingDeque 数据队列           │
-└───────────────────────────────┬─────────────────────────────────────┘
-                                 │  JNI (native 方法声明 ↔ 导出函数)
-┌───────────────────────────────▼─────────────────────────────────────┐
-│  JNI 桥接层  cpp/sharpa_jni_sw.cpp (语音 AI)  +  cpp/sharpa_jni_hw.cpp│
-│  (音频 DSP/工具)   utils.cpp / ring_buffer.cpp / codec_audio.cpp       │
-└───────────────────────────────┬─────────────────────────────────────┘
-                                 │  直接 C/C++ 调用
-┌───────────────────────────────▼─────────────────────────────────────┐
-│  C/C++ 算法内核层                                                    │
-│  ├─ sherpa_demos/    KWS·STT·TTS·VPR·VAD·GTCRN 语音 AI               │
-│  ├─ AFE-DSP/         WebRTC AEC·NS·AGC·VAD + 自研 IIR·HRIR·DRC·DCR   │
-│  │                   ·Beam·DOA·IIR_Resampler(含 Python 参考实现)      │
-│  ├─ speechenhance/   DeepFilterNet3 深度降噪                          │
-│  ├─ seaAudio_mage/   MAGE 录音降噪 CNN (RecordCnn)                    │
-│  ├─ effect_det_onnx/ 音效检测 (ONNX)                                  │
-│  ├─ face_detect_tflite/ · yolov8_ncnn/ · PaddleOCR/  视觉/OCR         │
-│  └─ audiopop_s32/    音频异常检测(POP/补零/静音，NEON 加速)             │
-└───────────────────────────────┬─────────────────────────────────────┘
-                                 │  链接
-┌───────────────────────────────▼─────────────────────────────────────┐
-│  第三方推理引擎 / SDK  (cpp/AI-AV-SDK/)                               │
-│   sherpa-onnx (c/cxx-api) · onnxruntime · tflite · ncnn · OpenCV     │
-│   ffmpeg (avcodec/avformat/avutil/swresample) · fftw3/kiss_fft       │
-│   mage (MNN/MACE/SNPE/QNN 多后端, Hexagon DSP) · iir 滤波器库         │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### 关键设计
-
-- **JNI 一分为二**：`sharpa_jni_sw.cpp` 承载「语音 AI」类 JNI（KWS/STT/TTS/VPR/VAD/Denoise/FaceDet）；`sharpa_jni_hw.cpp` 承载「音频 DSP + 工具」类 JNI（音效、3A 调音、MFCC/STFT/WAV 解析）。
-- **算法即线程**：每个 `*_system` 封装类多为 `Thread` 子类，内部用 `LinkedBlockingDeque` 做生产者-消费者队列，UI 采集线程 `feed()` 投喂数据，算法线程消费推理，结果经 `DashboardFragment.updateView()` 回主线程上屏。
-- **数据格式统一**：采集端 `AudioRecorder` 出 S16 PCM 字节，经 `Utils.mfc()`（MFCC/重采样）转 `float[]`，再进各 AI 算法；`tunning_system.audio_AAA` 支持 `float[]` 与 `S16` 双路径 3A。
-- **音效零 GC 抖动**：`audio_effects.LinkedBufferPool` 用字节数组缓冲池复用播放缓冲，杜绝 `new byte[]` 引发 GC 断流爆音；`AudioTracker.write()` 双缓冲 `effect_buffer_in/out` 异步处理。
-- **AOSP 音效注入**：`HiddenAudioEffect` 反射调用 `@UnsupportedAppUsage` 的 `AudioEffect(UUID,UUID,int,int)` 构造器，把第三方 effect 挂到 `AudioTrack` session（需 platform 签名，详见 `algoes/CustomEffect.md`）。
-- **DSP 算法附 Python 参考**：`AFE-DSP/*/*.py` 是 WebRTC AEC/NS/AGC/VAD 的 Python 参考实现，便于算法验证对照。
-
----
-
-## 3. 目录结构
-
-```
-ull_online/
-├── app/
-│   ├── build.gradle                 # appId/minSdk/ndk/cmake/signing(platform.keystore)
-│   ├── platform.keystore            # 平台签名（隐藏 API / 系统权限需要）
-│   └── src/main/
-│       ├── AndroidManifest.xml      # 大量系统权限 + uses-library(libcdsprpc/libadsprpc/libOpenCL)
-│       ├── assets/                  # 模型、唤醒词表、测试音频、cases.json、adb 工具、ADSP so
-│       │   ├── KWS/  ASR/  VAD/  VPNR/  DENOISE/  deepfilternet3/   # 各算法模型
-│       │   ├── etc/H0e*.wav         # HRIR 空间音频校准音
-│       │   ├── *.mp3/*.wav/*.m4a    # 测试音频
-│       │   └── adspLibs/            # Hexagon DSP skel so（QNN/SNPE/MAGE）
-│       ├── java/com/mi/kws_system/
-│       │   ├── MainActivity.java    # 入口：初始化环境/权限/加载 DSP·AI so
-│       │   ├── Utils.java           # 环境准备、资产拷贝、shell/adb、MFCC/STFT、绘图
-│       │   ├── algoes/              # 算法封装层(每能力一类, 声明 native + 工作线程)
-│       │   │   ├── kws_system / stt_system / tts_system / vpnr_system / vad_system
-│       │   │   ├── denoise_system / face_det_system / tunning_system
-│       │   │   └── audio_effects / HiddenAudioEffect / CustomEffect.md
-│       │   └── ui/                  # 三个 Fragment + AudioTracker/AudioRecorder
-│       └── cpp/
-│           ├── CMakeLists.txt       # 组装 kws_system.so + RTOS_LIBS.so，链接全部引擎
-│           ├── sharpa_jni_sw.cpp    # 语音 AI JNI
-│           ├── sharpa_jni_hw.cpp    # 音频 DSP/工具 JNI
-│           ├── utils.cpp / ring_buffer.cpp / codec_audio.cpp
-│           ├── sherpa_demos/        # sherpa-onnx 各能力 C/C++ 实现
-│           ├── AFE-DSP/             # WebRTC AEC/NS/AGC/VAD + 自研 DSP(+Python 参考)
-│           ├── speechenhance/       # DeepFilterNet3
-│           ├── seaAudio_mage/       # MAGE 录音降噪 CNN
-│           ├── effect_det_onnx/     # 音效检测(ONNX)
-│           ├── face_detect_tflite/ · yolov8_ncnn/ · PaddleOCR/   # 视觉/OCR
-│           ├── audiopop_s32/        # 音频异常检测(POP/补零, NEON)
-│           ├── OS/                  # FreeRTOS 内核 + FastRPC + capi 模块(QNN/EAI)
-│           └── AI-AV-SDK/           # 第三方引擎头文件 + 预编译 so/a
-├── build.gradle / settings.gradle / gradle.properties
-└── README.md                        # 本文档
-```
-
----
-
-## 4. 构建与运行
-
-### 环境要求
-- Android Studio + NDK **26.1.10909125** + CMake **3.22.1**（`app/build.gradle` 已固定）
-- JDK 8，`compileSdk/targetSdk = 34`，仅构建 `arm64-v8a`
-- **platform 平台签名**：`app/platform.keystore`（store/key 密码 `android`，alias `platform`），debug/release 均用它签名。用于解锁隐藏 API（AOSP AudioEffect 注入）、系统权限、`libcdsprpc/libadsprpc` DSP 通道。
-
-### 构建
 ```bash
-./gradlew assembleDebug        # 或 assembleRelease（同样走 platform 签名）
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleSystemuidDebug   # 带 android:sharedUserId="android.uid.system"
+./gradlew :app:assemblePlainDebug       # 不带 sharedUserId，可普通安装
 ```
 
-### 运行前准备（自动）
-App 启动时 `MainActivity.InitAllResource()` → `Utils.prepareEnv()` 会：
-1. 建立 `ExternalCache` 下 `VAD/KWS/ASR/VPNR/DENOISE/adspLibs/etc/deepfilternet3` 目录；
-2. 从 `assets/` **一次性拷贝**全部模型、词表、测试音频、ADSP so 到 ExternalCache（`copyPaset()`）；
-3. 加载 DSP/AI 系统 so：`c++ / dmabufheap / SnpeHtp* / SNPE / QnnHtp* / QnnSystem`，并设置 `ADSP_LIBRARY_PATH` 指向 `adspLibs/` 与 `/vendor/lib/rfsa/adsp/`（Hexagon DSP skel）；
-4. `Utils.setupEnv()` 依次初始化各算法：KWS→人脸→声纹→VAD→STT→音效链→TTS→HRIR(36 个角度)→GTCRN 降噪→MAGE 多后端降噪。
-5. Manifest 声明 `<uses-library libcdsprpc/libadsprpc/libOpenCL>` 以启用高通 SNPE/QNN/HVX/OpenCL 算子。
+| 变体 | APK | 说明 |
+| --- | --- | --- |
+| `systemuid` | `app/build/outputs/apk/systemuid/debug/app-systemuid-debug.apk` | 目标形态，要求签名与设备 platform 一致，否则 `INSTALL_FAILED_SHARED_USER_INCOMPATIBLE` |
+| `plain` | `app/build/outputs/apk/plain/debug/app-plain-debug.apk` | 任意设备可装，但没有 `BLUETOOTH_PRIVILEGED`，`setScanMode`/`connect` 等需要系统特权 |
 
-> 首次启动拷贝模型较慢属正常；`Utils.exeAdbCmd` 用内置 `adb` + `su` 执行 shell（root 设备）。
+`android:sharedUserId` 只写在 `app/src/systemuid/AndroidManifest.xml`，由 `systemuid` 变体合并进来。
 
----
+## 安装
 
-## 5. 使用说明
+```bash
+# 普通安装（本机已验证）
+adb install -r app/build/outputs/apk/plain/debug/app-plain-debug.apk
+adb shell pm grant com.mi.btusbheadset android.permission.BLUETOOTH_CONNECT
+adb shell pm grant com.mi.btusbheadset android.permission.BLUETOOTH_SCAN
+adb shell pm grant com.mi.btusbheadset android.permission.POST_NOTIFICATIONS
+adb shell am start -n com.mi.btusbheadset/.MainActivity
 
-### 5.1 播音系统（Home）
-- 列表选歌（`胆怯.m4a` / `Crush.mp3` / `跨过山海去表白.mp3` / `a-little-story.mp3` / `cai-qin-du-kou-30s.wav` / `scaner*.wav`）。
-- 顶部 4 个 Switch：**低音点增强 / 空间音频 / 沉浸声 / CUSTOM**，选中即挂对应音效链；`CUSTOM` 走 AOSP 反射注入的第三方 effect。
-- **SeekBar** 实时调节当前音效强度（0~1），带触觉反馈。
-- `AudioTracker` 播放：`.wav` 走 `AudioTrack`（含效果处理，双缓冲 + 缓冲池），其它走 `MediaPlayer`；波形图实时刷新。
+# uid.system（需要设备自己的 platform 密钥，替换 app/platform.keystore 后）
+adb install -r app/build/outputs/apk/systemuid/debug/app-systemuid-debug.apk
+```
 
-### 5.2 麦克系统（Dashboard）
-- 选择麦克通路（MIC-1/MIC-2/MIC-4…）与算法开关（`with_clear/with_vad/with_vpr/with_kws/with_stt`）。
-- 「开始」启动 `AudioThread`：采集 → `Utils.mfc` 转 float → **降噪(可选)** → 分发给勾选的算法：
-  - **降噪** `denoise_system.sd_gtcrn_infer`（GTCRN）
-  - **VAD** `vad_system.feed`（TEN-VAD）
-  - **声纹** `vpnr_system.test`（1:N 辨认）
-  - **唤醒词** `kws_system.feed`，命中则播放 `xiaoai_ZAI.wav` 应答音
-  - **语音识别** `stt_system.feed`（wenet CTC）
-- 识别/唤醒结果追加到文本区（长按清空），波形图显示处理后信号。
-- **声纹注册**：勾选「声纹」若未注册会弹「声纹录制系统」对话框——「录制」采集样本→「录入」按用户名训练（`vprint_train`）。
+> `app/platform.keystore` 是 AOSP testkey（证书 SHA-256 `c8a2e9bc…`）。
+> 零售机 / HyperOS 机器用自家 platform 密钥，签不上 `android.uid.system`，此时要么换成对应密钥，
+> 要么把 `plain` 包做成 priv-app 并通过 `privapp-permissions` 白名单授予 `BLUETOOTH_PRIVILEGED`。
 
-### 5.3 语音系统（Notifications，调音台）
-- 勾选 **AEC / ANC / AGC / VAD** 启用对应 3A 模块；选择采集通路：单麦 / 双麦 / VoIP / RAW / SPK_RX。
-- 各 3A 在 native 侧多实现可选（`audio_AAA` 的 `type_3A` 位掩码 `EN_AEC|EN_ANC|EN_AGC|EN_VAD` + 子类型）：
-  - **AEC**：WebRTC AEC（NLP 三档）
-  - **ANC**：自研 IIR 低通 / WebRTC NS / Beam 双麦波束 / DeepFilterNet3 / DOA 定向增强
-  - **AGC**：自研 AGC_DRC（阈值/压缩比/attack/release/门限）/ WebRTC AGC
-  - **VAD**：WebRTC VAD（统计语音帧占比）
-- 「音频质量检测」调 `audioQualityDet` 对 `POP4.wav`/`ZERO4.wav` 等做异常检测；双图显示原始/处理后波形。
+## 无系统特权时的辅助命令（root adb）
 
----
+```bash
+adb shell setprop bluetooth.profile.a2dp.sink.enabled true
+adb shell setprop bluetooth.profile.avrcp.target.enabled true
+adb shell settings put secure bluetooth_name MI-BT-Headset      # 重启蓝牙后名字不丢
+adb shell cmd bluetooth_manager disable && adb shell cmd bluetooth_manager enable
+adb shell am start -a android.bluetooth.adapter.action.REQUEST_DISCOVERABLE \
+    --ei android.bluetooth.adapter.extra.DISCOVERABLE_DURATION 3600
+```
 
-## 6. 依赖的第三方库（`cpp/AI-AV-SDK/`）
+## 使用步骤
 
-| 库 | 版本 | 用途 |
-|----|------|------|
-| sherpa-onnx | v1.12.14 (c/cxx-api) | KWS/STT/TTS/VPR/VAD/GTCRN 语音 AI |
-| onnxruntime | 1.17.1 | 通用 ONNX 推理（音效检测等）|
-| TensorFlow Lite | 2.9.0 | 人脸/目标检测 (YOLOv5s) |
-| ncnn | 20230517 | YOLOv8 检测 |
-| OpenCV | 3.4.20 | PaddleOCR 文字检测/识别/方向分类 |
-| ffmpeg | — | avcodec/avformat/avutil/swresample 音频解码 |
-| MAGE | 2.1.12 | 小米推理框架，多后端(MNN/MACE/SNPE/QNN)+Hexagon DSP |
-| MNN / MACE | 2.7.1 / 1.1.1 | MAGE 的 GPU/CPU 推理后端 |
-| fftw3 / kiss_fft | — | FFT/STFT/DOA |
-| iir 滤波器库 | — | Biquad/Butterworth/Chebyshev/RBJ 等 |
+1. 点「启用 A2DP Sink 角色」：写入
+   `bluetooth.profile.a2dp.sink.enabled=true`、`bluetooth.profile.avrcp.target.enabled=true`，
+   然后关闭并重新打开蓝牙，让 `AdapterService` 拉起 A2DP Sink profile。
+2. 点「开始耳机广播」：设置本机名称 `MI-BT-Headset`、Class of Device `0x240404`（Wearable Headset），
+   并置为「可连接 + 可发现」，同时请求 `BluetoothA2dpSink` profile proxy。
+3. iPhone 蓝牙设置里选择 `MI-BT-Headset` 配对并播放；手机侧收到配对请求时自动确认。
+4. 播放期间系统蓝牙栈（`a2dpsink.A2dpSinkService`）负责 SBC/AAC 解码并走媒体路由播放，
+   本应用监听连接/播放状态、必要时把媒体音量提到可听范围，并列出当前音频输出设备。
 
-另有 `OS/`：FreeRTOS 内核（Posix/ARM_CM3 移植）、FastRPC（Hexagon DSP 通信）、capi 模块（module_qnn / module_eai）——用于 DSP 侧算子/算法部署实验。
+如果系统属性写入被 SELinux 拒绝，可在 root/userdebug 设备上手工执行：
 
----
+```bash
+adb root
+adb shell setprop bluetooth.profile.a2dp.sink.enabled true
+adb shell setprop bluetooth.profile.avrcp.target.enabled true
+adb shell cmd bluetooth_manager disable && adb shell cmd bluetooth_manager enable
+```
 
-## 7. 备注与限制
+## 取对端原始音频（btsnoop → 自己解码）
 
-- **需 root / 平台签名**：`Utils.executeShellCmd` 优先 `su`；`HiddenAudioEffect` 反射隐藏 API、`ACCESS_SUPERUSER`/`FACTORY_TEST` 等系统权限、ADSP skel 注入均依赖平台签名或 root。普通签名会大面积失效。
-- 仅 `arm64-v8a`；Hexagon DSP 路径依赖高通平台（`libQnnHtpV73*`/`libSnpeHtpV73*`/`libmage_hexagon_skel.so`，`ADSP_LIBRARY_PATH`）。
-- `MainActivity` 中 `addAdspLibraryPath` 注释标「失效！！！」——ADSP 路径注入在当前平台可能不生效，DSP 推理需真机验证。
-- 模型体积大（assets 含大量 onnx/minn/tflite + so），首次启动解压耗时；`minn` 为 MAGE 模型格式，`YOLOv8-*`/`inception_v3_*` 用于不同后端的效果/性能对比测试。
-- 该工程偏 **算法验证/调音台** 性质，注释与日志（TAG `XCX`/`CX_`）丰富，非生产 App 结构。
+录整机混音（REMOTE_SUBMIX）那条路不行：数据被音量 ramp / 重采样 / 音效抹平了，做杂音检测要看**对端发出来的原始压缩帧**。
+方案：抓 HCI snoop 日志，自己解析 AVDTP/RTP，再解码。
+
+```bash
+# 1. 开 full 模式（只改 persist 属性不够，蓝牙栈启动时才读，所以要重启蓝牙）
+adb shell setprop persist.bluetooth.btsnooplogmode full
+adb shell cmd bluetooth_manager disable && adb shell cmd bluetooth_manager enable
+# 2. 播放有问题的音频
+# 3. 拉日志
+adb pull /data/misc/bluetooth/logs/ btsnoop/
+# 4. 解出原始流 + WAV + 杂音指标
+python3 tools/btsnoop_a2dp_dump.py btsnoop/btsnoop_hci_xxx.log -o /tmp/a2dp
+```
+
+输出：`*.aac`（bit-exact 压缩流）、`*.wav`（ffmpeg 解码）、`*.rtp.json`（每包 seq/ts/到达时间）、
+`*.stats.json`（丢包 / 抖动 / 帧长）。杂音检测直接用后两个做时序分析，比看波形准。
+
+链路要点：
+
+| 层 | 取什么 | 注意 |
+| --- | --- | --- |
+| btsnoop | 全部 HCI ACL | 记录头 24 字节；`datalink=1002` 时数据首字节是 H4 包类型 |
+| L2CAP | 信令 CID 1 学 PSM↔CID | AVDTP 信令通道和媒体通道 PSM 都是 0x19，要按"能不能解析成 RTP"再分 |
+| AVDTP | `SET_CONFIGURATION` | body = ACP SEID + INT SEID + Capabilities；Media Codec 在 category `07` |
+| RTP | 媒体通道 | 按 seq 排序容忍乱序；`seq` 缺号 = 丢包，`ts` 步长 = 每包采样数 |
+| AAC | 载荷头 6 字节 + 一帧 | `47 fc 00 00 b0 90` 是 A2DP AAC 的载荷头，后面直接是 `raw_data_block`，**不是** ADTS/LATM，解码要自己包 ADTS 头 |
+
+实测（HyperOS A2DP Sink + Galaxy Tab S8）：AAC-LC 48kHz 立体声，每包一帧 1024 采样，
+载荷头 6 字节，包长 42~1002 字节随码率变。
+
+### App 内操作（界面版）
+
+「BT 空包分析」卡片就两个按钮，都不需要重启蓝牙：
+
+```
+[抓取 BT 空包]  [解析空包 / 分析音频]
+     ↕ 点一下翻成「关闭 空包抓取」
+
+  包数 丢包 抖动  |  时长 大小 电平
+```
+
+1. **抓取 BT 空包** = 开 full 抓包 + 清 BUFF + 记窗口起点
+   - `persist.bluetooth.btsnooplogmode=full`
+   - 删掉 `files/btsnoop/`、`files/a2dp/` 里的旧产物，清空界面指标
+   - 记下日志当前长度当起点（日志是追加写的，等价于清空抓包缓冲区）
+   - 按钮翻成「关闭 空包抓取」
+2. 复现杂音
+3. **关闭 空包抓取** = 落盘 + 关 full 抓包
+   - 只把起点之后的包拷到 `files/btsnoop/`
+   - `persist.bluetooth.btsnooplogmode=disabled`，回到截断日志省存储
+   - 按钮翻回
+4. **解析空包 / 分析音频** — 出「包数 / 丢包 / 抖动」+ 完整明细，
+   原始帧存 `files/a2dp/a2dp_raw.aac`、解码结果存 `files/a2dp/a2dp_raw.wav`，
+   并给出解码后 PCM 的电平：
+
+   ```
+   PCM 电平  RMS -28.9 dBFS   峰值 0.0 dBFS
+   分段 RMS  -46.2 / -31.8 / -16.7 dBFS (min/p50/max)
+   最响段    第 45 段 @ -16.7 dBFS
+   RMS 曲线  ▆▆▆▆▆▆▆▆▆▇▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▇▅▆▅▅▆▆  (52 段 x 1000 ms)
+   ```
+
+   峰值贴近 0 dBFS = 削波/爆音；曲线上的突刺是杂音、凹陷是断音。
+
+full 模式只在抓取窗口内开着，所以平时不占存储。抓取落盘时如果发现日志是
+`btsnooz_*`（截断），会直接提示。
+
+核心类（`core/snoop/`）：
+
+| 文件 | 作用 |
+| --- | --- |
+| `Btsnoop.java` | btsnoop 文件读取（24 字节记录头，H4 首字节剥掉，截断检测） |
+| `BtsnoopCapture.java` | 开 full 模式 + 从 `/data/misc/bluetooth/logs` 拷贝日志 |
+| `A2dpStreamAnalyzer.java` | ACL→L2CAP→RTP 解析、AVDTP 认编码、杂音指标、提取压缩帧 |
+| `AacWavDecoder.java` | ADTS 流经 `MediaCodec` 解成 PCM 写 WAV（在 `core/audio/`） |
+
+## 关键实现
+
+`core/` 按功能模块划分：
+
+```
+core/
+├── bluetooth/   蓝牙协议栈：广播、连接、profile、角色开关
+│   ├── HeadsetController.java   广播/连接/播放状态机与 UI 状态文本
+│   ├── A2dpSinkProfile.java     BluetoothA2dpSink profile proxy 反射封装(id 11)
+│   ├── BtHidden.java            setScanMode / setClassOfDevice / enable 等隐藏 API
+│   ├── SinkRoleEnabler.java     A2DP Sink / AVRCP Target 角色开关的系统属性
+│   └── Cod.java                 Bluetooth Class of Device 常量与解析
+├── snoop/       BT 空包：抓取、解析、杂音分析
+│   ├── Btsnoop.java             btsnoop 记录读取
+│   ├── BtsnoopCapture.java      full 模式开关 + 日志快照（含抓取窗口）
+│   └── A2dpStreamAnalyzer.java  ACL→L2CAP→RTP→压缩帧 + 杂音指标
+├── audio/       音频：采集、解码、输出、WAV
+│   ├── AudioRoute.java          输出设备枚举、媒体音量纠正
+│   ├── AacWavDecoder.java       ADTS AAC 经 MediaCodec 解成 PCM
+│   ├── PcmStats.java            PCM 电平：RMS / 峰值 dBFS + 分段 RMS 曲线
+│   └── WavFile.java             16bit PCM 的 RIFF/WAVE 写入器
+└── util/
+    └── SysProp.java             SystemProperties 反射读写 + setprop / su 兜底
+```
+
+模块依赖是单向的：`bluetooth`/`snoop` → `util`，`bluetooth` → `audio`；`audio`、`util` 不依赖其他模块。
+
+其余：
+
+| 文件 | 作用 |
+| --- | --- |
+| `MainActivity.java` | 界面：广播控制、BT 空包分析 |
+| `HeadsetService.java` | 前台服务（connectedDevice 类型）保持广播 |
+| `BootReceiver.java` | 开机自启 |
+| `ui/DiscView.java` | 唱片动效 |
+
+## 说明
+
+- 只支持播放（A2DP Sink），不启 HFP/HSP，不做麦克风回传。
+- 手机自己连 USB 耳机 / USB 蓝牙适配器 / 蓝牙耳机仍走系统正常音频路由，不会被本应用占用。
